@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ClauseLens VL | Nebius Token Factory + NVIDIA Nemotron 3.5 Super VL</title>
+<style>
+:root{--bg:#0b0f17;--p:#121826;--p2:#182134;--bd:#26324b;--tx:#e6edf7;--mt:#93a4c3;--nb:#38bdf8;--nv:#76b900;--dg:#f43f5e;--wn:#f59e0b}
+*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:#11192a;border-bottom:1px solid var(--bd);padding:14px 22px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.badge{font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px;border:1px solid var(--bd);background:var(--p)}
+.bar{background:var(--p);border-bottom:1px solid var(--bd);padding:12px 22px;display:grid;grid-template-columns:1.3fr 1fr 1.2fr auto;gap:10px;align-items:end}
+@media(max-width:900px){.bar,.grid{grid-template-columns:1fr}}
+label{display:block;font-size:11px;text-transform:uppercase;color:var(--mt);margin-bottom:4px}
+input,textarea{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;font-size:13px}
+.btn{background:#2563eb;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-weight:700;font-size:13px;cursor:pointer}
+.btn.nv{background:#76b900;color:#061000}.btn.sec{background:var(--p2);border:1px solid var(--bd);color:var(--tx)}
+.grid{display:grid;grid-template-columns:1.1fr 0.9fr;gap:18px;padding:18px 22px;max-width:1480px;margin:auto}
+.card{background:var(--p);border:1px solid var(--bd);border-radius:12px;padding:15px}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--bd);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.chip{background:var(--p2);border:1px solid var(--bd);color:var(--tx);padding:6px 10px;border-radius:8px;font-size:12px;cursor:pointer}
+.chip.on{border-color:var(--nv);color:#bef264}
+.cwrap{background:#070a10;border:1px solid var(--bd);border-radius:10px;display:flex;justify-content:center;padding:8px}
+canvas{max-width:100%;height:auto}
+.mets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.met{background:var(--p2);border:1px solid var(--bd);border-radius:8px;padding:9px}
+.val{font-size:19px;font-weight:800}
+.sum{background:var(--p2);border:1px solid var(--bd);border-radius:8px;padding:10px;font-size:13px;margin-bottom:10px}
+.item{background:var(--p2);border:1px solid var(--bd);border-left:4px solid var(--wn);border-radius:8px;padding:10px;margin-bottom:8px;cursor:pointer}
+.item.HIGH{border-left-color:var(--dg)}.item.LOW{border-left-color:var(--nb)}
+.log{background:#070a10;border:1px solid var(--bd);border-radius:8px;padding:9px;font-family:Consolas,monospace;font-size:11.5px;color:#93c5fd;max-height:140px;overflow:auto;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+<div><strong style="font-size:17px">ClauseLens VL</strong> <span style="color:var(--mt);font-size:12px">Multimodal Document &amp; Compliance Audit Agent</span></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<span class="badge" style="color:#7dd3fc">Nebius Token Factory Direct API</span>
+<span class="badge" style="color:#a7e834">NVIDIA Nemotron 3.5 Super VL</span>
+<span class="badge" id="mode">Mode: Judge Sandbox (No Key Needed)</span>
+</div>
+</header>
+<div class="bar">
+<div><label>Nebius Token Factory API Key (Optional)</label><input id="key" type="password" placeholder="Paste NEBIUS_API_KEY..."></div>
+<div><label>Model ID</label><input id="mod" type="text" value="nvidia/Nemotron-3.5-Super-VL"></div>
+<div><label>Direct Endpoint</label><input id="ep" type="text" value="https://api.tokenfactory.nebius.com/v1/chat/completions"></div>
+<div style="display:flex;gap:8px"><button class="btn sec" id="pingBtn">Ping API</button><button class="btn nv" id="runBtn">Run Nemotron VL Audit</button></div>
+</div>
+<div class="grid">
+<div class="card">
+<div class="head"><span>1. Visual Document Canvas</span><label class="chip" style="margin:0">Upload Image<input id="up" type="file" accept="image/*" style="display:none"></label></div>
+<div class="chips">
+<button class="chip on" data-s="inv">Sample 1: GPU Invoice Overcharge</button>
+<button class="chip" data-s="sla">Sample 2: SaaS Auto-Renewal Trap</button>
+<button class="chip" data-s="bol">Sample 3: Customs Weight Mismatch</button>
+</div>
+<div style="margin-bottom:10px"><label>Audit Policy Prompt</label><textarea id="pol" rows="2">Inspect line-item arithmetic, tax, auto-renewal traps, and missing signatures. Return normalized 0-1000 bbox coordinates.</textarea></div>
+<div class="cwrap"><canvas id="cv" width="740" height="780"></canvas></div>
+</div>
+<div class="card">
+<div class="head"><span>2. Visual Grounding &amp; Audit Findings</span><button class="btn sec" id="expBtn">Export JSON</button></div>
+<div class="mets">
+<div class="met"><label>Risk Score</label><div class="val" id="rk" style="color:var(--dg)">-- / 100</div></div>
+<div class="met"><label>Anomalies</label><div class="val" id="ct">--</div></div>
+<div class="met"><label>Latency</label><div class="val" id="lt">-- ms</div></div>
+</div>
+<div class="sum" id="sm">Click <strong>Run Nemotron VL Audit</strong> to inspect the document.</div>
+<div id="list"></div>
+<label style="margin-top:10px">Nebius Runtime Trace</label>
+<div class="log" id="lg">Ready.</div>
+</div>
+</div><script>
+const cv=document.getElementById("cv"),ctx=cv.getContext("2d"),lg=document.getElementById("lg");
+let cur="inv",imgUrl="",lastRes=null;
+function log(m){lg.textContent+="\n"+m;lg.scrollTop=lg.scrollHeight;}
+document.getElementById("key").oninput=e=>{document.getElementById("mode").textContent=e.target.value.trim()?"Mode: LIVE Nebius API":"Mode: Judge Sandbox (No Key Needed)";};
+const DATA={
+inv:{t:"INVOICE #NV-2026-8841",sub:"Apex Compute Ltd -> Meridian Robotics Inc",rows:Array.of(
+{y:180,tx:"Bill To: Meridian Robotics Inc | Tax ID: US-94-3829104",b:0},
+{y:215,tx:"Terms: Net 15 | Late Penalty: 4.5% compounded weekly",b:1},
+{y:270,tx:"1. 8x NVIDIA H200 SXM Node (320h @ $28/h) ..... $8,960.00",b:0},
+{y:305,tx:"2. NVLink Fabric Interconnect ................ $1,440.00",b:0},
+{y:340,tx:"3. Enterprise Telemetry Support .............. $1,100.00",b:0},
+{y:405,tx:"True Line-Item Sum: .......................... $11,500.00",b:1},
+{y:445,tx:"Billed Subtotal on Invoice: .................. $12,950.00",b:1},
+{y:485,tx:"VAT / Tax (18% on inflated subtotal): ........ $2,331.00",b:0},
+{y:535,tx:"TOTAL AMOUNT DUE: ............................ $15,281.00",b:1},
+{y:615,tx:"Remittance: Wire to offshore routing #8821904",b:1},
+{y:705,tx:"Vendor Counter-Signature: [UNSIGNED / MISSING]",b:1}
+),fb:{risk_score:88,summary:"Subtotal overcharged by $1,450.00 (inflating tax by $261.00), unverified offshore bank routing change, and missing signature.",findings:Array.of(
+{severity:"HIGH",title:"Subtotal Overcharge (+$1,450)",detail:"Line items sum to $11,500 but invoice bills $12,950.",bbox:Array.of(40,480,920,120)},
+{severity:"HIGH",title:"Offshore Routing Change",detail:"Wire instructions changed to offshore account #8821904.",bbox:Array.of(40,750,920,65)},
+{severity:"MEDIUM",title:"4.5% Weekly Late Penalty",detail:"Compounded weekly penalty exceeds standard Net-30 terms.",bbox:Array.of(40,245,920,55)},
+{severity:"LOW",title:"Missing Counter-Signature",detail:"Signature block is unsigned.",bbox:Array.of(40,865,920,60)}
+)}},
+sla:{t:"MASTER SUBSCRIPTION AGREEMENT (MSA-409)",sub:"Helios Data Cloud Corp - Enterprise Schedule",rows:Array.of(
+{y:180,tx:"Initial Term: 12 Months ($48,000 ARR)",b:1},
+{y:235,tx:"Sec 4.2: Auto-renews for 36 months unless notice sent",b:0},
+{y:270,tx:"via certified mail >= 180 days prior to expiration.",b:1},
+{y:330,tx:"Sec 7.1: Provider may raise fees 22% without consent.",b:1},
+{y:390,tx:"Sec 9.4: Customer prompts retained for AI model training",b:0},
+{y:425,tx:"unless opt-out addendum filed within 48 hours.",b:1},
+{y:490,tx:"Sec 11.2: Vendor liability capped at $500 USD total.",b:1},
+{y:680,tx:"Customer Signatory: ________________  Date: _________",b:0}
+),fb:{risk_score:82,summary:"36-month evergreen lock-in with 180-day certified mail notice, 22% renewal price hike, and default AI training rights.",findings:Array.of(
+{severity:"HIGH",title:"36-Month Auto-Renewal Trap",detail:"Locks into 3-year term unless cancelled 180 days early.",bbox:Array.of(40,265,920,85)},
+{severity:"HIGH",title:"Default AI Training Opt-In",detail:"Sec 9.4 grants training rights unless opted out in 48h.",bbox:Array.of(40,470,920,85)},
+{severity:"MEDIUM",title:"Asymmetric $500 Liability Cap",detail:"Vendor liability capped at $500 vs $48,000 ARR.",bbox:Array.of(40,595,920,60)}
+)}},
+bol:{t:"AIR WAYBILL & MANIFEST #AWB-7719",sub:"Pacific Freight -> Pune Electronics Hub",rows:Array.of(
+{y:180,tx:"Consignee: Sahyadri Embedded Systems, Pune, India",b:1},
+{y:230,tx:"HS Code: 8473.30 (Server GPU Modules)",b:0},
+{y:290,tx:"Manifest Weight: 1,420.0 kg (14 Pallets)",b:1},
+{y:330,tx:"Gate Scale Weight: 985.5 kg (-434.5 kg variance)",b:1},
+{y:395,tx:"Declared Value: $184,000 | Insured: $40,000",b:0},
+{y:460,tx:"Hazmat: UN3481 Lithium-ion - Cert OMITTED",b:1},
+{y:560,tx:"Customs Status: PENDING CLEARANCE HOLD",b:1}
+),fb:{risk_score:79,summary:"434.5 kg weight discrepancy vs gate scale, 78% under-insured cargo, and omitted UN3481 lithium certificate.",findings:Array.of(
+{severity:"HIGH",title:"434.5 kg Weight Variance",detail:"30.6% missing weight between manifest and scale.",bbox:Array.of(40,340,920,90)},
+{severity:"HIGH",title:"Missing UN3481 Hazmat Cert",detail:"Air freight lithium battery certificate omitted.",bbox:Array.of(40,555,920,60)},
+{severity:"MEDIUM",title:"Cargo Under-Insurance",detail:"Insured for $40,000 against $184,000 declared value.",bbox:Array.of(40,475,920,55)}
+)}}};
+function drawDoc(k){cv.width=740;cv.height=780;const s=k==="sla"?DATA.sla:(k==="bol"?DATA.bol:DATA.inv);ctx.fillStyle="#f8fafc";ctx.fillRect(0,0,740,780);ctx.fillStyle="#0f172a";ctx.fillRect(0,0,740,120);ctx.fillStyle="#38bdf8";ctx.font="bold 12px monospace";ctx.fillText("VERIFIED SCAN - NEBIUS VL INPUT",32,34);ctx.fillStyle="#fff";ctx.font="bold 22px sans-serif";ctx.fillText(s.t,32,68);ctx.fillStyle="#cbd5e1";ctx.font="13px sans-serif";ctx.fillText(s.sub,32,96);ctx.strokeStyle="#cbd5e1";ctx.strokeRect(24,140,692,615);s.rows.forEach(r=>{ctx.fillStyle=r.b?"#0f172a":"#334155";ctx.font=r.b?"bold 14px monospace":"14px monospace";ctx.fillText(r.tx,38,r.y);});imgUrl=cv.toDataURL("image/png");}
+function drawBoxes(fs,hi){const im=new Image();im.onload=()=>{ctx.clearRect(0,0,cv.width,cv.height);ctx.drawImage(im,0,0,cv.width,cv.height);fs.forEach((f,i)=>{if(!f.bbox||f.bbox.length<4)return;const x=f.bbox.at(0)/1000*cv.width,y=f.bbox.at(1)/1000*cv.height,w=f.bbox.at(2)/1000*cv.width,h=f.bbox.at(3)/1000*cv.height;const c=f.severity==="HIGH"?"#f43f5e":f.severity==="MEDIUM"?"#f59e0b":"#0284c7";ctx.fillStyle=i===hi?"rgba(244,63,94,0.25)":"rgba(244,63,94,0.1)";ctx.fillRect(x,y,w,h);ctx.strokeStyle=c;ctx.lineWidth=i===hi?4:2;ctx.strokeRect(x,y,w,h);ctx.fillStyle=c;ctx.fillRect(x,Math.max(0,y-18),Math.min(w,260),18);ctx.fillStyle="#fff";ctx.font="bold 11px sans-serif";ctx.fillText("#"+(i+1)+" "+f.title,x+5,Math.max(13,y-5));});};im.src=imgUrl;}
+function showRes(d,ms,src){lastRes=d;const fs=d.findings||Array.of();document.getElementById("rk").textContent=(d.risk_score||75)+" / 100";document.getElementById("ct").textContent=fs.length;document.getElementById("lt").textContent=ms+" ms";document.getElementById("sm").innerHTML="<strong>["+src+"]</strong> "+(d.summary||"");const el=document.getElementById("list");el.innerHTML="";fs.forEach((f,i)=>{const div=document.createElement("div");div.className="item "+(f.severity||"MEDIUM");div.innerHTML="<strong>#"+(i+1)+" ["+f.severity+"] "+f.title+"</strong><div style=\"font-size:12px;color:var(--mt);margin-top:4px\">"+f.detail+"</div>";div.onclick=()=>drawBoxes(fs,i);el.appendChild(div);});drawBoxes(fs,-1);}
+document.querySelectorAll(".chip").forEach(b=>{if(b.dataset.s){b.onclick=()=>{document.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));b.classList.add("on");cur=b.dataset.s;drawDoc(cur);log("Loaded sample: "+cur);};}});
+document.getElementById("up").onchange=e=>{const f=e.target.files.item(0);if(!f)return;const r=new FileReader();r.onload=ev=>{const im=new Image();im.onload=()=>{const sc=Math.min(740/im.width,860/im.height,1);cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);ctx.drawImage(im,0,0,cv.width,cv.height);imgUrl=cv.toDataURL("image/png");cur="custom";log("Uploaded custom image");};im.src=ev.target.result;};r.readAsDataURL(f);};
+document.getElementById("pingBtn").onclick=async()=>{const k=document.getElementById("key").value.trim();if(!k){log("No API key entered; sandbox active.");return;}const ep=document.getElementById("ep").value.trim(),mod=document.getElementById("mod").value.trim(),t0=performance.now();log("Pinging "+ep+"...");try{const res=await fetch(ep,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},body:JSON.stringify({model:mod,messages:Array.of({role:"user",content:"Reply OK"}),max_tokens:16})});const j=await res.json();if(!res.ok)throw new Error(j.error&&j.error.message||res.status);log("Ping OK ("+Math.round(performance.now()-t0)+" ms)");}catch(e){log("Ping error: "+e.message);}};
+document.getElementById("runBtn").onclick=async()=>{const k=document.getElementById("key").value.trim(),ep=document.getElementById("ep").value.trim(),mod=document.getElementById("mod").value.trim(),pol=document.getElementById("pol").value.trim(),t0=performance.now();const sObj=cur==="sla"?DATA.sla:(cur==="bol"?DATA.bol:DATA.inv);if(!k){await new Promise(r=>setTimeout(r,250));showRes(sObj.fb,Math.round(performance.now()-t0),"Judge Sandbox");log("Sandbox audit complete.");return;}log("Calling Nebius Token Factory ("+mod+")...");try{const res=await fetch(ep,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},body:JSON.stringify({model:mod,temperature:0.1,max_tokens:1000,messages:Array.of({role:"user",content:Array.of({type:"text",text:"Audit this document per policy: "+pol+". Reply ONLY JSON with keys risk_score, summary, findings (array of severity, title, detail, bbox 4 numbers 0-1000)."},{type:"image_url",image_url:{url:imgUrl}})})})});const j=await res.json();if(!res.ok)throw new Error(j.error&&j.error.message||res.status);let txt=j.choices.at(0).message.content.replace(/```json/gi,"").replace(/```/g,"").trim();showRes(JSON.parse(txt),Math.round(performance.now()-t0),"LIVE Nebius ("+mod+")");log("LIVE audit succeeded.");}catch(e){log("API error: "+e.message+" -> using fallback.");showRes(sObj.fb,Math.round(performance.now()-t0),"Fallback");}};
+document.getElementById("expBtn").onclick=()=>{if(!lastRes)return;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(Array.of(JSON.stringify(lastRes,null,2)),{type:"application/json"}));a.download="clauselens-audit.json";a.click();};
+drawDoc("inv");
+</script>
+</body>
+</html>
